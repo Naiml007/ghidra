@@ -1,0 +1,42 @@
+name: Build Ghidra for Windows
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Read required Java version
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Ghidra/application.properties -Pattern '^application\.java\.min=').Line.Split('=')[1].Trim()
+          "JDK_VER=$version" >> $env:GITHUB_ENV
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: ${{ env.JDK_VER }}
+
+      - name: Fetch dependencies
+        run: .\gradlew.bat -I gradle/support/fetchDependencies.gradle -DhideDownloadProgress -DnoEclipse
+
+      - name: Build Ghidra
+        run: .\gradlew.bat buildGhidra --parallel
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v7
+        with:
+          name: ghidra-windows
+          path: build/dist/ghidra_*.zip
+          if-no-files-found: error
